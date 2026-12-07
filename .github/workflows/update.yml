@@ -1,0 +1,53 @@
+name: update-site
+
+on:
+  schedule:
+    - cron: "10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Установка зависимостей
+        run: pip install httpx beautifulsoup4 python-dotenv tzdata
+
+      - name: Сессия дневника из секрета
+        env:
+          STATE_JSON: ${{ secrets.STATE_JSON }}
+        run: |
+          mkdir -p storage
+          printf '%s' "$STATE_JSON" > storage/state.json
+
+      - name: Сборка страницы
+        env:
+          STUDENT_ID: ${{ secrets.STUDENT_ID }}
+        run: python build_site.py
+
+      - name: Не оставлять сессию в артефактах
+        run: rm -f storage/state.json
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
