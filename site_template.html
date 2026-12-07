@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Домашние задания</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#1d2129;--muted:#6b7280;--accent:#2563eb;--accent-bg:#e8f0fe;--warn:#b45309;--warn-bg:#fef3c7;--line:#e5e7eb}
+@media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1b1f27;--text:#e8eaed;--muted:#9aa3b0;--accent:#7aa7ff;--accent-bg:#1f2d4d;--warn:#fbbf24;--warn-bg:#3a2d10;--line:#2a303b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 14px 40px}
+h1{font-size:1.35rem;margin:6px 0 2px}
+.upd{color:var(--muted);font-size:.85rem;margin:0 0 12px}
+.stale{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:.92rem}
+.tabs{display:flex;gap:8px;margin:0 0 12px}
+.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;font:inherit;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.day{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.day.next{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.day h2{font-size:1.05rem;margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.badge{font-size:.72rem;font-weight:600;background:var(--accent-bg);color:var(--accent);border-radius:999px;padding:2px 8px}
+.day ul{list-style:none;margin:0;padding:0}
+.day li{padding:7px 0;border-top:1px solid var(--line)}
+.day li:first-child{border-top:0}
+.subj{font-weight:600}
+.n{color:var(--muted);font-size:.85rem;margin-right:4px}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.none{color:var(--muted);margin:0}
+</style>
+</head>
+<body>
+<main>
+<h1>Домашние задания</h1>
+<p class="upd" id="upd"></p>
+<div id="stale" class="stale" hidden></div>
+<div class="tabs" id="tabs" role="tablist"></div>
+<div id="days"></div>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+(function(){
+  var DATA = JSON.parse(document.getElementById('data').textContent);
+  var pad = function(n){return String(n).padStart(2,'0');};
+  var now = new Date();
+  var todayIso = now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+
+  var gen = new Date(DATA.generated);
+  document.getElementById('upd').textContent = 'Обновлено: ' +
+    gen.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  if (now - gen > 6*3600*1000) {
+    var st = document.getElementById('stale');
+    st.hidden = false;
+    st.textContent = 'Данные давно не обновлялись — возможны неточности. Сообщите тому, кто ведёт страницу.';
+  }
+
+  var nextIso = null, nextWeek = 0;
+  DATA.weeks.forEach(function(w, wi){
+    w.days.forEach(function(d){
+      if (d.date && d.date > todayIso && d.lessons_total > 0 && (nextIso === null || d.date < nextIso)) {
+        nextIso = d.date; nextWeek = wi;
+      }
+    });
+  });
+
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function dayCard(d){
+    var c = el('section', 'day' + (d.date && d.date === nextIso ? ' next' : ''));
+    var h = el('h2', '', d.title);
+    if (d.date && d.date === nextIso) h.appendChild(el('span', 'badge', 'ближайший учебный день'));
+    else if (d.date === todayIso) h.appendChild(el('span', 'badge', 'сегодня'));
+    c.appendChild(h);
+    if (!d.lessons_total) { c.appendChild(el('p', 'none', 'Нет уроков')); return c; }
+    if (!d.tasks.length) { c.appendChild(el('p', 'none', 'Домашних заданий нет 🎉')); return c; }
+    var ul = el('ul');
+    d.tasks.forEach(function(t){
+      var li = el('li');
+      var head = el('div');
+      head.appendChild(el('span', 'n', t.n + '.'));
+      head.appendChild(el('span', 'subj', t.subject));
+      li.appendChild(head);
+      li.appendChild(el('div', 'txt', t.text));
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+    return c;
+  }
+
+  var tabs = document.getElementById('tabs'), box = document.getElementById('days');
+  function show(i){
+    Array.prototype.forEach.call(tabs.children, function(b, bi){ b.setAttribute('aria-selected', bi === i ? 'true' : 'false'); });
+    box.textContent = '';
+    var w = DATA.weeks[i];
+    if (!w.days.length) box.appendChild(el('p', 'none', 'Для этой недели в дневнике пока ничего нет.'));
+    w.days.forEach(function(d){ box.appendChild(dayCard(d)); });
+  }
+  DATA.weeks.forEach(function(w, i){
+    var b = el('button', '', w.label);
+    b.type = 'button'; b.setAttribute('role', 'tab');
+    b.addEventListener('click', function(){ show(i); });
+    tabs.appendChild(b);
+  });
+  show(nextWeek);
+})();
+</script>
+</body>
+</html>
